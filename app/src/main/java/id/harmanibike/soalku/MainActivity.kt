@@ -9,8 +9,11 @@ import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.os.Bundle
 import android.text.Layout
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.text.style.StyleSpan
 import android.view.Gravity
 import android.widget.Button
 import android.widget.EditText
@@ -35,13 +38,13 @@ class MainActivity : Activity() {
             typeface = Typeface.DEFAULT_BOLD
         })
         root.addView(TextView(this).apply {
-            text = "Tempel teks soal dari ChatGPT, Gemini, atau sumber lainnya."
+            text = "Tempel teks soal. Format *teks* otomatis menjadi tebal saat diekspor."
             textSize = 14f
             setTextColor(Color.DKGRAY)
             setPadding(0, 4, 0, 14)
         })
         editor = EditText(this).apply {
-            hint = "Tempel atau ketik soal di sini…\n\nContoh:\n1. Ibu kota Indonesia adalah…\nA. Bandung\nB. Jakarta\nC. Surabaya"
+            hint = "Tempel atau ketik soal di sini…\n\nContoh:\n*UJIAN AKHIR SEMESTER*\n*Mata Pelajaran : IPS*\n\n1. Pertanyaan…\nA. Pilihan pertama"
             gravity = Gravity.TOP or Gravity.START
             textSize = 16f
             minLines = 12
@@ -49,20 +52,23 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.WHITE)
         }
         root.addView(editor, LinearLayout.LayoutParams(-1, 0, 1f))
-        val actions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 12, 0, 4)
-        }
-        actions.addView(actionButton("Ekspor PDF") { chooseFile("application/pdf", "Soalku.pdf", 100) },
-            LinearLayout.LayoutParams(0, -2, 1f))
-        actions.addView(actionButton("Simpan PNG") { chooseFile("image/png", "Soalku.png", 101) },
-            LinearLayout.LayoutParams(0, -2, 1f))
-        root.addView(actions)
+
+        root.addView(actionButton("Ekspor PDF Lembar Soal") {
+            chooseFile("application/pdf", "Soalku-Lembar-Soal.pdf", 100)
+        })
+        root.addView(actionButton("Ekspor PDF Kunci Jawaban") {
+            if (answerKeyText(editor.text.toString()).isBlank()) {
+                status.text = "Bagian KUNCI JAWABAN belum ditemukan."
+            } else chooseFile("application/pdf", "Soalku-Kunci-Jawaban.pdf", 102)
+        })
+        root.addView(actionButton("Simpan PNG (halaman pertama soal)") {
+            chooseFile("image/png", "Soalku-Halaman-1.png", 101)
+        })
         root.addView(actionButton("Contoh teks soal") {
-            editor.setText("LATIHAN SOAL\nMata Pelajaran: __________________\nNama: __________________________\n\n1. Ibu kota Indonesia adalah…\nA. Bandung\nB. Jakarta\nC. Surabaya\nD. Medan\n\n2. Hasil dari 5 × 4 adalah…\nA. 10\nB. 15\nC. 20\nD. 25\n\n3. Jelaskan manfaat menjaga kebersihan lingkungan!")
+            editor.setText("*UJIAN AKHIR SEMESTER (UAS) GANJIL*\n*Mata Pelajaran : Ilmu Pengetahuan Sosial (IPS)*\n*Kelas : VII / 1*\n*Waktu : 90 Menit*\n\n*Nama : ..........................*\n*Kelas : ..........................*\n*No Absen : ......................*\n\n*A. PILIHAN GANDA - Pilih jawaban yang paling benar!*\n\n1. Ibu kota Indonesia adalah…\nA. Bandung\nB. Jakarta\nC. Surabaya\nD. Medan\n\n*B. ESSAY - Jawab dengan jelas dan lengkap!*\n\n2. Jelaskan manfaat menjaga kebersihan lingkungan!\n\n*KUNCI JAWABAN PILIHAN GANDA*\n1. B\n\n*KUNCI JAWABAN ESSAY SINGKAT*\n2. Menjaga lingkungan tetap bersih dan sehat.")
         })
         status = TextView(this).apply {
-            text = "Offline • Teks diproses langsung di perangkat"
+            text = "Offline • Diproses langsung di perangkat"
             textSize = 12f
             setTextColor(Color.GRAY)
             setPadding(2, 8, 2, 0)
@@ -79,7 +85,7 @@ class MainActivity : Activity() {
 
     private fun chooseFile(mime: String, name: String, requestCode: Int) {
         if (editor.text.toString().isBlank()) {
-            status.text = "Masukkan teks soal terlebih dahulu."
+            status.text = "Masukkan teks terlebih dahulu."
             return
         }
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -90,77 +96,114 @@ class MainActivity : Activity() {
         startActivityForResult(intent, requestCode)
     }
 
-    @Deprecated("Kept for compatibility with the lightweight Android framework-only build")
+    @Deprecated("Uses the native Android document picker for a dependency-free build")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK || data?.data == null) return
         runCatching {
             contentResolver.openOutputStream(data.data!!)?.use { output ->
-                if (requestCode == 100) output.write(buildPdf())
-                if (requestCode == 101) {
-                    val bitmap = renderFirstPage()
-                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
-                    bitmap.recycle()
+                when (requestCode) {
+                    100 -> output.write(buildPdf(studentText(editor.text.toString())))
+                    102 -> output.write(buildPdf(answerKeyText(editor.text.toString())))
+                    101 -> {
+                        val bitmap = renderFirstPage(studentText(editor.text.toString()))
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+                        bitmap.recycle()
+                    }
                 }
             } ?: error("Tidak dapat membuka lokasi penyimpanan")
-            status.text = if (requestCode == 100) "PDF berhasil disimpan." else "PNG halaman pertama berhasil disimpan."
+            status.text = when (requestCode) {
+                100 -> "PDF lembar soal berhasil disimpan."
+                102 -> "PDF kunci jawaban berhasil disimpan terpisah."
+                else -> "PNG halaman pertama berhasil disimpan."
+            }
         }.onFailure { status.text = "Gagal menyimpan: ${it.message}" }
     }
 
-    private fun splitQuestions(source: String): List<String> {
-        val normalized = source.replace("\r\n", "\n").trim()
-        if (normalized.isBlank()) return emptyList()
-        val lines = normalized.lines()
-        val starts = lines.indices.filter {
-            lines[it].trim().matches(Regex("^(Soal\\s*)?\\d+[.)、:]\\s*.*", RegexOption.IGNORE_CASE))
-        }
-        if (starts.isEmpty()) return listOf(normalized)
-        val prefix = lines.take(starts.first()).joinToString("\n").trim()
-        val blocks = starts.mapIndexed { index, start ->
-            val end = starts.getOrNull(index + 1) ?: lines.size
-            lines.subList(start, end).joinToString("\n").trim()
-        }.filter { it.isNotBlank() }
-        return listOf(prefix).filter { it.isNotBlank() } + blocks
+    private fun answerKeyStart(source: String): Int {
+        val regex = Regex("(?im)^\\s*\\*?\\s*KUNCI\\s+JAWABAN\\b.*$")
+        return regex.find(source)?.range?.first ?: -1
     }
 
-    private fun buildPdf(): ByteArray {
+    private fun studentText(source: String): String {
+        val split = answerKeyStart(source)
+        return (if (split >= 0) source.substring(0, split) else source).trim()
+    }
+
+    private fun answerKeyText(source: String): String {
+        val split = answerKeyStart(source)
+        return if (split >= 0) source.substring(split).trim() else ""
+    }
+
+    // Converts *text* into bold spans and removes the marker characters.
+    private fun formattedText(source: String): SpannableString {
+        val output = StringBuilder()
+        val boldRanges = mutableListOf<IntRange>()
+        var index = 0
+        while (index < source.length) {
+            if (source[index] == '*') {
+                val close = source.indexOf('*', index + 1)
+                if (close > index + 1) {
+                    val start = output.length
+                    output.append(source.substring(index + 1, close))
+                    boldRanges.add(start until output.length)
+                    index = close + 1
+                    continue
+                }
+            }
+            output.append(source[index])
+            index++
+        }
+        return SpannableString(output.toString()).apply {
+            boldRanges.forEach { range ->
+                setSpan(StyleSpan(Typeface.BOLD), range.first, range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+    }
+
+    private fun buildPdf(source: String): ByteArray {
         val document = PdfDocument()
         val pageWidth = 595
         val pageHeight = 842
         val margin = 48
-        val bodyPaint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
+        val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
             textSize = 12f
-        }
-        val titlePaint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
-            color = Color.BLACK
-            textSize = 17f
-            typeface = Typeface.DEFAULT_BOLD
         }
         var pageNumber = 1
         var page = document.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
         var y = margin
 
-        fun startNextPage() {
+        fun nextPage() {
             document.finishPage(page)
             pageNumber++
             page = document.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
             y = margin
         }
 
-        val blocks = splitQuestions(editor.text.toString()).ifEmpty { listOf("Belum ada teks soal.") }
-        blocks.forEachIndexed { index, block ->
-            val paint = if (index == 0 && block.length < 90 && splitQuestions(editor.text.toString()).size > 1) titlePaint else bodyPaint
-            val layout = StaticLayout.Builder.obtain(block, 0, block.length, paint, pageWidth - margin * 2)
+        val content = formattedText(source.ifBlank { "Tidak ada isi dokumen." })
+        val layout = StaticLayout.Builder.obtain(content, 0, content.length, paint, pageWidth - margin * 2)
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            .setLineSpacing(2f, 1f)
+            .build()
+
+        // Keep the original line flow and bold formatting. Page breaks occur between rendered lines.
+        var line = 0
+        while (line < layout.lineCount) {
+            if (y + layout.getLineBottom(line) - layout.getLineTop(line) > pageHeight - margin) nextPage()
+            val lineTop = layout.getLineTop(line)
+            val lineBottom = layout.getLineBottom(line)
+            val lineText = content.subSequence(layout.getLineStart(line), layout.getLineEnd(line))
+            val lineLayout = StaticLayout.Builder.obtain(lineText, 0, lineText.length, paint, pageWidth - margin * 2)
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                .setLineSpacing(2f, 1f)
+                .setIncludePad(false)
                 .build()
-            if (y + layout.height > pageHeight - margin && y > margin) startNextPage()
             page.canvas.save()
             page.canvas.translate(margin.toFloat(), y.toFloat())
-            layout.draw(page.canvas)
+            lineLayout.draw(page.canvas)
             page.canvas.restore()
-            y += layout.height + 18
+            y += maxOf(1, lineBottom - lineTop) + 2
+            line++
         }
         document.finishPage(page)
         val output = java.io.ByteArrayOutputStream()
@@ -169,7 +212,7 @@ class MainActivity : Activity() {
         return output.toByteArray()
     }
 
-    private fun renderFirstPage(): Bitmap {
+    private fun renderFirstPage(source: String): Bitmap {
         val bitmap = Bitmap.createBitmap(1240, 1754, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.WHITE)
@@ -177,8 +220,8 @@ class MainActivity : Activity() {
             color = Color.BLACK
             textSize = 30f
         }
-        val text = splitQuestions(editor.text.toString()).joinToString("\n\n")
-        val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, 1080)
+        val content = formattedText(source)
+        val layout = StaticLayout.Builder.obtain(content, 0, content.length, paint, 1080)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
             .setLineSpacing(8f, 1f)
             .build()
