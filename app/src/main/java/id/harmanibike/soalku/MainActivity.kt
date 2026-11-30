@@ -1,6 +1,7 @@
 package id.harmanibike.soalku
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -20,6 +21,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.ScrollView
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -75,6 +77,9 @@ class MainActivity : Activity() {
         }
         root.addView(paperButton)
         root.addView(marginButton)
+        root.addView(actionButton("Pratinjau lembar soal") {
+            showPreview()
+        })
         root.addView(actionButton("Ekspor PDF Lembar Soal") {
             chooseFile("application/pdf", "Soalku-Lembar-Soal.pdf", 100)
         })
@@ -96,6 +101,55 @@ class MainActivity : Activity() {
         }
         root.addView(status)
         setContentView(root)
+    }
+
+
+    private fun showPreview() {
+        val source = studentText(editor.text.toString())
+        if (source.isBlank()) {
+            status.text = "Masukkan teks soal terlebih dahulu."
+            return
+        }
+        val (header, body) = splitDocument(source)
+        val preview = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 18, 20, 18)
+            setBackgroundColor(Color.WHITE)
+        }
+        preview.addView(TextView(this).apply {
+            text = "Pratinjau Soalku • ${paperNames[paperIndex]} • Margin ${marginNames[marginIndex]}"
+            textSize = 13f
+            setTextColor(Color.DKGRAY)
+            setPadding(0, 0, 0, 14)
+        })
+        header.forEachIndexed { index, line ->
+            preview.addView(TextView(this).apply {
+                text = formattedText(line)
+                textSize = if (index == 0) 18f else 14f
+                gravity = Gravity.CENTER
+                setTextColor(Color.BLACK)
+                if (index == 0) typeface = Typeface.DEFAULT_BOLD
+                setPadding(0, 2, 0, 2)
+            })
+        }
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(Color.WHITE)
+            addView(preview.apply {
+                addView(TextView(this@MainActivity).apply {
+                    text = formattedText(body)
+                    textSize = if (paperIndex == 2) 13f else 14f
+                    setTextColor(Color.BLACK)
+                    setLineSpacing(4f, 1f)
+                    setPadding(0, 16, 0, 20)
+                })
+            })
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Pratinjau sebelum ekspor")
+            .setView(scroll)
+            .setPositiveButton("Kembali ke ekspor", null)
+            .setNeutralButton("Tutup", null)
+            .show()
     }
 
     private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
