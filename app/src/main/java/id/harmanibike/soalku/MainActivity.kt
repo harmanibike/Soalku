@@ -207,6 +207,7 @@ class MainActivity : Activity() {
         }
         val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.GRAY
+            style = Paint.Style.STROKE
             strokeWidth = 0.7f
         }
         val footerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
