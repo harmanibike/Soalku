@@ -228,7 +228,6 @@ class MainActivity : Activity() {
         fun decorate(first: Boolean) {
             val c = page.canvas
             c.drawColor(Color.WHITE)
-            c.drawRect(24f, 24f, (w - 24).toFloat(), (h - 24).toFloat(), linePaint)
             c.drawText("SOALKU", margin.toFloat(), (margin - 12).toFloat(), smallPaint)
             c.drawLine(margin.toFloat(), (margin + 2).toFloat(), (w - margin).toFloat(), (margin + 2).toFloat(), linePaint)
             if (first && header.isNotEmpty()) {
@@ -283,8 +282,7 @@ class MainActivity : Activity() {
         canvas.drawColor(Color.WHITE)
         val margin = marginPoints[marginIndex]
         val (header, body) = splitDocument(source)
-        val border = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.GRAY; style = Paint.Style.STROKE; strokeWidth = 0.7f }
-        canvas.drawRect(24f, 24f, (w - 24).toFloat(), (h - 24).toFloat(), border)
+        val border = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.GRAY; strokeWidth = 0.7f }
         val brand = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.DKGRAY; textSize = 8f }
         canvas.drawText("SOALKU", margin.toFloat(), (margin - 12).toFloat(), brand)
         canvas.drawLine(margin.toFloat(), (margin + 2).toFloat(), (w - margin).toFloat(), (margin + 2).toFloat(), border)
