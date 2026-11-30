@@ -161,15 +161,15 @@ class MainActivity : Activity() {
 
     private fun normalizeMathSymbols(text: String): String {
         var value = text
-        value = value.replace("\\^\\{\\\\circ\\}", "°")
-            .replace("\\^\\{2\\}", "²").replace("\\^\\{3\\}", "³")
-            .replace("\\^2", "²").replace("\\^3", "³")
-            .replace("\\\\circ", "°").replace("\\\\times", "×")
-            .replace("\\\\div", "÷").replace("\\\\pm", "±")
-            .replace("\\\\leq", "≤").replace("\\\\geq", "≥")
-            .replace("\\\\neq", "≠").replace("\\\\approx", "≈")
-            .replace("\\\\cdot", "·")
-        value = value.replace(Regex("\\\\\\\\frac\\\\{([^{}]+)\\\\}\\\\{([^{}]+)\\\\}")) { m ->
+        value = value.replace("^{\\circ}", "°")
+            .replace("^{2}", "²").replace("^{3}", "³")
+            .replace("^2", "²").replace("^3", "³")
+            .replace("\\circ", "°").replace("\\times", "×")
+            .replace("\\div", "÷").replace("\\pm", "±")
+            .replace("\\leq", "≤").replace("\\geq", "≥")
+            .replace("\\neq", "≠").replace("\\approx", "≈")
+            .replace("\\cdot", "·")
+        value = value.replace(Regex("""\\frac\{([^{}]+)\}\{([^{}]+)\}""")) { m ->
             when (m.groupValues[1] + "/" + m.groupValues[2]) {
                 "1/2" -> "½"; "1/4" -> "¼"; "3/4" -> "¾"
                 else -> m.groupValues[1] + "/" + m.groupValues[2]
