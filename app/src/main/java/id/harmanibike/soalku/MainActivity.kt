@@ -19,7 +19,10 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.style.StyleSpan
 import android.view.Gravity
-import android.widget.Button
+import android.content.res.ColorStateList
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.textfield.TextInputLayout
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ImageView
@@ -33,8 +36,8 @@ import java.util.zip.ZipOutputStream
 class MainActivity : Activity() {
     private lateinit var editor: EditText
     private lateinit var status: TextView
-    private lateinit var paperButton: Button
-    private lateinit var marginButton: Button
+    private lateinit var paperButton: MaterialButton
+    private lateinit var marginButton: MaterialButton
     private var paperIndex = 0
     private var marginIndex = 1
 
@@ -45,66 +48,130 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply {
+
+        val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 22, 20, 16)
-            setBackgroundColor(Color.rgb(245, 247, 251))
+            setPadding(dp(20), dp(18), dp(20), dp(24))
+            setBackgroundColor(Color.rgb(245, 247, 252))
         }
-        root.addView(TextView(this).apply {
+
+        page.addView(TextView(this).apply {
             text = "Soalku"
-            textSize = 28f
-            setTextColor(Color.rgb(25, 35, 55))
-            typeface = Typeface.DEFAULT_BOLD
+            textSize = 30f
+            setTextColor(Color.rgb(29, 43, 78))
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
         })
-        root.addView(TextView(this).apply {
-            text = "Tempel teks soal. Teks di antara *tanda bintang* akan dicetak tebal."
+        page.addView(TextView(this).apply {
+            text = "Buat lembar ujian rapi dalam beberapa langkah."
             textSize = 14f
-            setTextColor(Color.DKGRAY)
-            setPadding(0, 4, 0, 12)
+            setTextColor(Color.rgb(94, 104, 125))
+            setPadding(0, dp(3), 0, dp(18))
         })
+
+        val editorCard = MaterialCardView(this).apply {
+            radius = dp(18).toFloat()
+            cardElevation = dp(2).toFloat()
+            strokeWidth = dp(1)
+            strokeColor = Color.rgb(229, 233, 242)
+            setCardBackgroundColor(Color.WHITE)
+            useCompatPadding = true
+        }
+        val editorContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(14))
+        }
+        editorContent.addView(TextView(this).apply {
+            text = "NASKAH SOAL"
+            textSize = 12f
+            letterSpacing = 0.08f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(82, 96, 130))
+            setPadding(0, 0, 0, dp(8))
+        })
+        val inputLayout = TextInputLayout(this).apply {
+            hint = "Tempel atau ketik soal di sini"
+            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+            setBoxCornerRadii(dp(12).toFloat(), dp(12).toFloat(), dp(12).toFloat(), dp(12).toFloat())
+            setBoxStrokeColor(Color.rgb(49, 94, 251))
+        }
         editor = EditText(this).apply {
-            hint = "Tempel atau ketik soal di sini…"
             gravity = Gravity.TOP or Gravity.START
             textSize = 16f
-            minLines = 10
-            setPadding(14, 14, 14, 14)
-            setBackgroundColor(Color.WHITE)
+            minLines = 11
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setTextColor(Color.rgb(32, 39, 54))
+            setHintTextColor(Color.rgb(145, 151, 165))
+            background = null
         }
-        root.addView(editor, LinearLayout.LayoutParams(-1, 0, 1f))
-        paperButton = actionButton("Ukuran kertas: A4") {
+        inputLayout.addView(editor, LinearLayout.LayoutParams(-1, -2))
+        editorContent.addView(inputLayout)
+        editorCard.addView(editorContent)
+        page.addView(editorCard, LinearLayout.LayoutParams(-1, -2))
+
+        page.addView(sectionLabel("PENGATURAN HALAMAN"), LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(22)
+            bottomMargin = dp(8)
+        })
+        val settingsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        paperButton = actionButton("Ukuran kertas: A4", true) {
             paperIndex = (paperIndex + 1) % paperSizes.size
-            paperButton.text = "Ukuran kertas: ${paperNames[paperIndex]}"
+            paperButton.text = "Kertas: ${paperNames[paperIndex]}"
         }
-        marginButton = actionButton("Margin: 2 cm") {
+        marginButton = actionButton("Margin: 2 cm", true) {
             marginIndex = (marginIndex + 1) % marginPoints.size
             marginButton.text = "Margin: ${marginNames[marginIndex]}"
         }
-        root.addView(paperButton)
-        root.addView(marginButton)
-        root.addView(actionButton("Pratinjau lembar soal") {
-            showPreview()
+        settingsRow.addView(paperButton, LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginEnd = dp(6) })
+        settingsRow.addView(marginButton, LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginStart = dp(6) })
+        page.addView(settingsRow)
+
+        page.addView(sectionLabel("PRATINJAU & EKSPOR"), LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(22)
+            bottomMargin = dp(8)
         })
-        root.addView(actionButton("Ekspor PDF Lembar Soal") {
+        page.addView(actionButton("Lihat pratinjau halaman", false) { showPreview() },
+            LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) })
+        page.addView(actionButton("Ekspor PDF lembar soal", false) {
             chooseFile("application/pdf", "Soalku-Lembar-Soal.pdf", 100)
-        })
-        root.addView(actionButton("Ekspor PDF Kunci Jawaban") {
+        }, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) })
+        page.addView(actionButton("Ekspor PDF kunci jawaban", true) {
             if (answerKeyText(editor.text.toString()).isBlank()) status.text = "Bagian KUNCI JAWABAN belum ditemukan."
             else chooseFile("application/pdf", "Soalku-Kunci-Jawaban.pdf", 102)
-        })
-        root.addView(actionButton("Ekspor semua halaman ke PNG (ZIP)") {
+        }, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) })
+        page.addView(actionButton("Ekspor semua halaman ke PNG (ZIP)", true) {
             chooseFile("application/zip", "Soalku-Semua-Halaman.zip", 103)
-        })
-        root.addView(actionButton("Contoh teks soal") {
+        }, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) })
+        page.addView(actionButton("Muat contoh teks soal", true) {
             editor.setText("*UJIAN AKHIR SEMESTER (UAS) GANJIL*\n*Mata Pelajaran : Ilmu Pengetahuan Sosial (IPS)*\n*Kelas : VII / 1*\n*Waktu : 90 Menit*\n\nNama : ..........................\nKelas : ..........................\nNo Absen : ......................\n\n*A. PILIHAN GANDA*\nPilihlah jawaban yang paling tepat.\n\n1. Ibu kota Indonesia adalah…\nA. Bandung\nB. Jakarta\nC. Surabaya\nD. Medan\n\n*KUNCI JAWABAN PILIHAN GANDA*\n1. B")
-        })
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+
         status = TextView(this).apply {
-            text = "Offline • Diproses langsung di perangkat"
+            text = "●  Offline  •  Diproses langsung di perangkat"
             textSize = 12f
-            setTextColor(Color.GRAY)
-            setPadding(2, 8, 2, 0)
+            setTextColor(Color.rgb(104, 115, 137))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(16), 0, 0)
         }
-        root.addView(status)
-        setContentView(root)
+        page.addView(status)
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(page)
+            setBackgroundColor(Color.rgb(245, 247, 252))
+        }
+        setContentView(scroll)
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun sectionLabel(label: String) = TextView(this).apply {
+        text = label
+        textSize = 12f
+        letterSpacing = 0.08f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(Color.rgb(93, 105, 130))
     }
 
 
@@ -177,11 +244,26 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
-        text = label
-        isAllCaps = false
-        setOnClickListener { action() }
-    }
+    private fun actionButton(label: String, outlined: Boolean = false, action: () -> Unit) =
+        MaterialButton(this, null, if (outlined) com.google.android.material.R.attr.materialButtonOutlinedStyle else com.google.android.material.R.attr.materialButtonStyle).apply {
+            text = label
+            isAllCaps = false
+            textSize = 14f
+            cornerRadius = dp(14)
+            insetTop = 0
+            insetBottom = 0
+            minHeight = dp(48)
+            setPadding(dp(16), 0, dp(16), 0)
+            if (outlined) {
+                strokeWidth = dp(1)
+                strokeColor = ColorStateList.valueOf(Color.rgb(208, 216, 235))
+                setTextColor(Color.rgb(49, 76, 151))
+            } else {
+                backgroundTintList = ColorStateList.valueOf(Color.rgb(49, 94, 251))
+                setTextColor(Color.WHITE)
+            }
+            setOnClickListener { action() }
+        }
 
     private fun chooseFile(mime: String, name: String, requestCode: Int) {
         if (editor.text.toString().isBlank()) {
