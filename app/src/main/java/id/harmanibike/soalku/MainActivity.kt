@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.os.Bundle
@@ -19,6 +20,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import java.io.ByteArrayOutputStream
 
 class MainActivity : Activity() {
     private lateinit var editor: EditText
@@ -28,9 +30,9 @@ class MainActivity : Activity() {
     private var paperIndex = 0
     private var marginIndex = 1
 
-    private val paperSizes = listOf(595 to 842, 595 to 935, 420 to 595) // A4, F4, A5 in points
+    private val paperSizes = listOf(595 to 842, 595 to 935, 420 to 595)
     private val paperNames = listOf("A4", "F4", "A5")
-    private val marginPoints = listOf(42, 56, 70) // 1.5 cm, 2 cm, 2.5 cm
+    private val marginPoints = listOf(42, 56, 70)
     private val marginNames = listOf("1,5 cm", "2 cm", "2,5 cm")
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,21 +49,20 @@ class MainActivity : Activity() {
             typeface = Typeface.DEFAULT_BOLD
         })
         root.addView(TextView(this).apply {
-            text = "Tempel teks soal. Format *teks* otomatis menjadi tebal saat diekspor."
+            text = "Tempel teks soal. Teks di antara *tanda bintang* akan dicetak tebal."
             textSize = 14f
             setTextColor(Color.DKGRAY)
-            setPadding(0, 4, 0, 14)
+            setPadding(0, 4, 0, 12)
         })
         editor = EditText(this).apply {
-            hint = "Tempel atau ketik soal di sini…\n\nContoh:\n*UJIAN AKHIR SEMESTER*\n*Mata Pelajaran : IPS*\n\n1. Pertanyaan…\nA. Pilihan pertama"
+            hint = "Tempel atau ketik soal di sini…"
             gravity = Gravity.TOP or Gravity.START
             textSize = 16f
-            minLines = 12
+            minLines = 10
             setPadding(14, 14, 14, 14)
             setBackgroundColor(Color.WHITE)
         }
         root.addView(editor, LinearLayout.LayoutParams(-1, 0, 1f))
-
         paperButton = actionButton("Ukuran kertas: A4") {
             paperIndex = (paperIndex + 1) % paperSizes.size
             paperButton.text = "Ukuran kertas: ${paperNames[paperIndex]}"
@@ -72,20 +73,18 @@ class MainActivity : Activity() {
         }
         root.addView(paperButton)
         root.addView(marginButton)
-
         root.addView(actionButton("Ekspor PDF Lembar Soal") {
             chooseFile("application/pdf", "Soalku-Lembar-Soal.pdf", 100)
         })
         root.addView(actionButton("Ekspor PDF Kunci Jawaban") {
-            if (answerKeyText(editor.text.toString()).isBlank()) {
-                status.text = "Bagian KUNCI JAWABAN belum ditemukan."
-            } else chooseFile("application/pdf", "Soalku-Kunci-Jawaban.pdf", 102)
+            if (answerKeyText(editor.text.toString()).isBlank()) status.text = "Bagian KUNCI JAWABAN belum ditemukan."
+            else chooseFile("application/pdf", "Soalku-Kunci-Jawaban.pdf", 102)
         })
         root.addView(actionButton("Simpan PNG (halaman pertama soal)") {
             chooseFile("image/png", "Soalku-Halaman-1.png", 101)
         })
         root.addView(actionButton("Contoh teks soal") {
-            editor.setText("*UJIAN AKHIR SEMESTER (UAS) GANJIL*\n*Mata Pelajaran : Ilmu Pengetahuan Sosial (IPS)*\n*Kelas : VII / 1*\n*Waktu : 90 Menit*\n\n*Nama : ..........................*\n*Kelas : ..........................*\n*No Absen : ......................*\n\n*A. PILIHAN GANDA - Pilih jawaban yang paling benar!*\n\n1. Ibu kota Indonesia adalah…\nA. Bandung\nB. Jakarta\nC. Surabaya\nD. Medan\n\n*B. ESSAY - Jawab dengan jelas dan lengkap!*\n\n2. Jelaskan manfaat menjaga kebersihan lingkungan!\n\n*KUNCI JAWABAN PILIHAN GANDA*\n1. B\n\n*KUNCI JAWABAN ESSAY SINGKAT*\n2. Menjaga lingkungan tetap bersih dan sehat.")
+            editor.setText("*UJIAN AKHIR SEMESTER (UAS) GANJIL*\n*Mata Pelajaran : Ilmu Pengetahuan Sosial (IPS)*\n*Kelas : VII / 1*\n*Waktu : 90 Menit*\n\nNama : ..........................\nKelas : ..........................\nNo Absen : ......................\n\n*A. PILIHAN GANDA*\nPilihlah jawaban yang paling tepat.\n\n1. Ibu kota Indonesia adalah…\nA. Bandung\nB. Jakarta\nC. Surabaya\nD. Medan\n\n*KUNCI JAWABAN PILIHAN GANDA*\n1. B")
         })
         status = TextView(this).apply {
             text = "Offline • Diproses langsung di perangkat"
@@ -116,7 +115,7 @@ class MainActivity : Activity() {
         startActivityForResult(intent, requestCode)
     }
 
-    @Deprecated("Uses the native Android document picker for a dependency-free build")
+    @Deprecated("Uses the native Android document picker")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK || data?.data == null) return
@@ -132,11 +131,9 @@ class MainActivity : Activity() {
                     }
                 }
             } ?: error("Tidak dapat membuka lokasi penyimpanan")
-            status.text = when (requestCode) {
-                100 -> "PDF lembar soal berhasil disimpan."
-                102 -> "PDF kunci jawaban berhasil disimpan terpisah."
-                else -> "PNG halaman pertama berhasil disimpan."
-            }
+            status.text = if (requestCode == 102) "PDF kunci jawaban berhasil disimpan terpisah."
+                else if (requestCode == 101) "PNG halaman pertama berhasil disimpan."
+                else "PDF lembar soal berhasil disimpan."
         }.onFailure { status.text = "Gagal menyimpan: ${it.message}" }
     }
 
@@ -155,453 +152,161 @@ class MainActivity : Activity() {
         return if (split >= 0) source.substring(split).trim() else ""
     }
 
-    // Converts *text* into bold spans and removes the marker characters.
     private fun formattedText(source: String): SpannableString {
-        val output = StringBuilder()
-        val boldRanges = mutableListOf<IntRange>()
-        var index = 0
-        while (index < source.length) {
-            if (source[index] == '*') {
-                val close = source.indexOf('*', index + 1)
-                if (close > index + 1) {
-                    val start = output.length
-                    output.append(source.substring(index + 1, close))
-                    boldRanges.add(start until output.length)
-                    index = close + 1
+        val out = StringBuilder()
+        val ranges = mutableListOf<IntRange>()
+        var i = 0
+        while (i < source.length) {
+            if (source[i] == '*') {
+                val close = source.indexOf('*', i + 1)
+                if (close > i + 1) {
+                    val begin = out.length
+                    out.append(source.substring(i + 1, close))
+                    ranges.add(begin until out.length)
+                    i = close + 1
                     continue
                 }
             }
-            output.append(source[index])
-            index++
+            out.append(source[i++])
         }
-        return SpannableString(output.toString()).apply {
-            boldRanges.forEach { range ->
-                setSpan(StyleSpan(Typeface.BOLD), range.first, range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
+        return SpannableString(out.toString()).apply {
+            ranges.forEach { setSpan(StyleSpan(Typeface.BOLD), it.first, it.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
         }
     }
 
+    private fun splitDocument(source: String): Pair<List<String>, String> {
+        val lines = source.lines()
+        val header = mutableListOf<String>()
+        var index = 0
+        while (index < lines.size && lines[index].isNotBlank() && header.size < 5) {
+            header.add(lines[index])
+            index++
+        }
+        while (index < lines.size && lines[index].isBlank()) index++
+        return header to lines.drop(index).joinToString("\n")
+    }
+
     private fun buildPdf(source: String): ByteArray {
-        val document = PdfDocument()
-        val (pageWidth, pageHeight) = paperSizes[paperIndex]
+        val doc = PdfDocument()
+        val (w, h) = paperSizes[paperIndex]
         val margin = marginPoints[marginIndex]
-        val contentTop = margin + 30
-        val contentBottom = pageHeight - margin - 30
-        val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
+        val (header, body) = splitDocument(source)
+        val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
-            textSize = if (paperIndex == 2) 10.5f else 11.5f
+            textSize = if (paperIndex == 2) 10f else 11f
         }
-        val headingPaint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
+        val headerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = 12f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        val smallPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.DKGRAY
-            textSize = 8.5f
+            textSize = 8f
         }
-        val rulePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.LTGRAY
-            strokeWidth = 0.8f
-            style = android.graphics.Paint.Style.STROKE
+        val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.GRAY
+            strokeWidth = 0.7f
         }
-        val footerPaint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
+        val footerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.DKGRAY
-            textSize = 9f
-            textAlign = android.graphics.Paint.Align.CENTER
+            textSize = 8f
+            textAlign = Paint.Align.CENTER
         }
-        val content = formattedText(source.ifBlank { "Tidak ada isi dokumen." })
-        val textWidth = pageWidth - margin * 2
-        val layout = StaticLayout.Builder.obtain(content, 0, content.length, paint, textWidth)
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setLineSpacing(3f, 1.08f)
-            .setIncludePad(false)
-            .build()
+        val width = w - margin * 2
+        val layout = StaticLayout.Builder.obtain(formattedText(body), 0, formattedText(body).length, bodyPaint, width)
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(2f, 1.05f).setIncludePad(false).build()
+        val headerHeight = if (header.isEmpty()) 0 else header.size * 18 + 18
+        val top = margin + 30 + headerHeight
+        val bottom = h - margin - 32
+        var pageNo = 1
+        var page = doc.startPage(PdfDocument.PageInfo.Builder(w, h, pageNo).create())
+        var y = top
 
-        var pageNumber = 1
-        var page = document.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
-        var y = contentTop
-
-        fun decoratePage() {
-            val canvas = page.canvas
-            // Subtle page frame, header separator, and footer separator.
-            canvas.drawRect(24f, 24f, pageWidth - 24f, pageHeight - 24f, rulePaint)
-            canvas.drawText("SOALKU", margin.toFloat(), (margin - 12).toFloat(), headingPaint)
-            canvas.drawLine(margin.toFloat(), (margin + 2).toFloat(),
-                (pageWidth - margin).toFloat(), (margin + 2).toFloat(), rulePaint)
-            canvas.drawLine(margin.toFloat(), (pageHeight - margin - 14).toFloat(),
-                (pageWidth - margin).toFloat(), (pageHeight - margin - 14).toFloat(), rulePaint)
-            canvas.drawText("Halaman $pageNumber", pageWidth / 2f,
-                (pageHeight - margin + 5).toFloat(), footerPaint)
+        fun decorate(first: Boolean) {
+            val c = page.canvas
+            c.drawColor(Color.WHITE)
+            c.drawRect(24f, 24f, (w - 24).toFloat(), (h - 24).toFloat(), linePaint)
+            c.drawText("SOALKU", margin.toFloat(), (margin - 12).toFloat(), smallPaint)
+            c.drawLine(margin.toFloat(), (margin + 2).toFloat(), (w - margin).toFloat(), (margin + 2).toFloat(), linePaint)
+            if (first && header.isNotEmpty()) {
+                var hy = margin + 34f
+                header.forEachIndexed { idx, raw ->
+                    val clean = formattedText(raw).toString()
+                    headerPaint.textSize = if (idx == 0) 14f else 11f
+                    c.drawText(clean, w / 2f, hy, headerPaint)
+                    hy += if (idx == 0) 23f else 18f
+                }
+                c.drawLine(margin.toFloat(), (hy + 2), (w - margin).toFloat(), (hy + 2), linePaint)
+            }
+            c.drawLine(margin.toFloat(), (h - margin - 14).toFloat(), (w - margin).toFloat(), (h - margin - 14).toFloat(), linePaint)
+            c.drawText("Halaman $pageNo", w / 2f, (h - margin + 5).toFloat(), footerPaint)
         }
-        decoratePage()
-
-        fun nextPage() {
-            document.finishPage(page)
-            pageNumber++
-            page = document.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
-            y = contentTop
-            decoratePage()
-        }
-
-        // Draw one visual line at a time so a page break never cuts through a line.
+        decorate(true)
         var line = 0
         while (line < layout.lineCount) {
             val lineHeight = maxOf(1, layout.getLineBottom(line) - layout.getLineTop(line))
-            if (y + lineHeight > contentBottom && y > contentTop) nextPage()
-            val lineStart = layout.getLineStart(line)
-            val lineEnd = layout.getLineEnd(line)
-            val lineText = content.subSequence(lineStart, lineEnd)
-            val lineLayout = StaticLayout.Builder.obtain(lineText, 0, lineText.length, paint, textWidth)
-                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                .setIncludePad(false)
-                .setLineSpacing(0f, 1f)
-                .build()
+            if (y + lineHeight > bottom && y > top) {
+                doc.finishPage(page)
+                pageNo++
+                page = doc.startPage(PdfDocument.PageInfo.Builder(w, h, pageNo).create())
+                y = margin + 30
+                decorate(false)
+            }
+            val start = layout.getLineStart(line)
+            val end = layout.getLineEnd(line)
+            val part = formattedText(body).subSequence(start, end)
+            val one = StaticLayout.Builder.obtain(part, 0, part.length, bodyPaint, width)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).build()
             page.canvas.save()
             page.canvas.translate(margin.toFloat(), y.toFloat())
-            lineLayout.draw(page.canvas)
+            one.draw(page.canvas)
             page.canvas.restore()
             y += lineHeight + 2
             line++
         }
-
-        document.finishPage(page)
-        val output = java.io.ByteArrayOutputStream()
-        document.writeTo(output)
-        document.close()
-        return output.toByteArray()
+        doc.finishPage(page)
+        val bytes = ByteArrayOutputStream()
+        doc.writeTo(bytes)
+        doc.close()
+        return bytes.toByteArray()
     }
 
     private fun renderFirstPage(source: String): Bitmap {
-        val (pageWidth, pageHeight) = paperSizes[paperIndex]
-        val scale = 2.0f
-        val bitmap = Bitmap.createBitmap((pageWidth * scale).toInt(), (pageHeight * scale).toInt(), Bitmap.Config.ARGB_8888)
+        val (w, h) = paperSizes[paperIndex]
+        val scale = 2f
+        val bitmap = Bitmap.createBitmap((w * scale).toInt(), (h * scale).toInt(), Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.drawColor(Color.WHITE)
-        canvas.save()
         canvas.scale(scale, scale)
-
-        val margin = marginPoints[marginIndex]
-        val framePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.LTGRAY
-            style = android.graphics.Paint.Style.STROKE
-            strokeWidth = 0.8f
-        }
-        val smallPaint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
-            color = Color.DKGRAY
-            textSize = 8.5f
-        }
-        canvas.drawRect(24f, 24f, pageWidth - 24f, pageHeight - 24f, framePaint)
-        canvas.drawText("SOALKU", margin.toFloat(), (margin - 12).toFloat(), smallPaint)
-        canvas.drawLine(margin.toFloat(), (margin + 2).toFloat(), (pageWidth - margin).toFloat(), (margin + 2).toFloat(), framePaint)
-        canvas.drawLine(margin.toFloat(), (pageHeight - margin - 14).toFloat(), (pageWidth - margin).toFloat(), (pageHeight - margin - 14).toFloat(), framePaint)
-
-        val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
-            color = Color.BLACK
-            textSize = if (paperIndex == 2) 10.5f else 11.5f
-        }
-        val content = formattedText(source)
-        val layout = StaticLayout.Builder.obtain(content, 0, content.length, paint, pageWidth - margin * 2)
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setLineSpacing(3f, 1.08f)
-            .setIncludePad(false)
-            .build()
-        canvas.save()
-        canvas.translate(margin.toFloat(), (margin + 30).toFloat())
-        canvas.clipRect(0f, 0f, (pageWidth - margin * 2).toFloat(),
-            (pageHeight - margin * 2 - 44).toFloat())
-        layout.draw(canvas)
-        canvas.restore()
-
-        val footerPaint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
-            color = Color.DKGRAY
-            textSize = 9f
-            textAlign = android.graphics.Paint.Align.CENTER
-        }
-        canvas.drawText("Halaman 1", pageWidth / 2f, (pageHeight - margin + 5).toFloat(), footerPaint)
-        canvas.restore()
-        return bitmap
-    }package id.harmanibike.soalku
-
-import android.app.Activity
-import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.pdf.PdfDocument
-import android.os.Bundle
-import android.text.Layout
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.StaticLayout
-import android.text.TextPaint
-import android.text.style.StyleSpan
-import android.view.Gravity
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.TextView
-
-class MainActivity : Activity() {
-    private lateinit var editor: EditText
-    private lateinit var status: TextView
-    private lateinit var paperButton: Button
-    private lateinit var marginButton: Button
-    private var paperIndex = 0
-    private var marginIndex = 1
-
-    private val paperSizes = listOf(595 to 842, 595 to 935, 420 to 595) // A4, F4, A5 in points
-    private val paperNames = listOf("A4", "F4", "A5")
-    private val marginPoints = listOf(42, 56, 70) // 1.5 cm, 2 cm, 2.5 cm
-    private val marginNames = listOf("1,5 cm", "2 cm", "2,5 cm")
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(20, 22, 20, 16)
-            setBackgroundColor(Color.rgb(245, 247, 251))
-        }
-        root.addView(TextView(this).apply {
-            text = "Soalku"
-            textSize = 28f
-            setTextColor(Color.rgb(25, 35, 55))
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        root.addView(TextView(this).apply {
-            text = "Tempel teks soal. Format *teks* otomatis menjadi tebal saat diekspor."
-            textSize = 14f
-            setTextColor(Color.DKGRAY)
-            setPadding(0, 4, 0, 14)
-        })
-        editor = EditText(this).apply {
-            hint = "Tempel atau ketik soal di sini…\n\nContoh:\n*UJIAN AKHIR SEMESTER*\n*Mata Pelajaran : IPS*\n\n1. Pertanyaan…\nA. Pilihan pertama"
-            gravity = Gravity.TOP or Gravity.START
-            textSize = 16f
-            minLines = 12
-            setPadding(14, 14, 14, 14)
-            setBackgroundColor(Color.WHITE)
-        }
-        root.addView(editor, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        paperButton = actionButton("Ukuran kertas: A4") {
-            paperIndex = (paperIndex + 1) % paperSizes.size
-            paperButton.text = "Ukuran kertas: ${paperNames[paperIndex]}"
-        }
-        marginButton = actionButton("Margin: 2 cm") {
-            marginIndex = (marginIndex + 1) % marginPoints.size
-            marginButton.text = "Margin: ${marginNames[marginIndex]}"
-        }
-        root.addView(paperButton)
-        root.addView(marginButton)
-
-        root.addView(actionButton("Ekspor PDF Lembar Soal") {
-            chooseFile("application/pdf", "Soalku-Lembar-Soal.pdf", 100)
-        })
-        root.addView(actionButton("Ekspor PDF Kunci Jawaban") {
-            if (answerKeyText(editor.text.toString()).isBlank()) {
-                status.text = "Bagian KUNCI JAWABAN belum ditemukan."
-            } else chooseFile("application/pdf", "Soalku-Kunci-Jawaban.pdf", 102)
-        })
-        root.addView(actionButton("Simpan PNG (halaman pertama soal)") {
-            chooseFile("image/png", "Soalku-Halaman-1.png", 101)
-        })
-        root.addView(actionButton("Contoh teks soal") {
-            editor.setText("*UJIAN AKHIR SEMESTER (UAS) GANJIL*\n*Mata Pelajaran : Ilmu Pengetahuan Sosial (IPS)*\n*Kelas : VII / 1*\n*Waktu : 90 Menit*\n\n*Nama : ..........................*\n*Kelas : ..........................*\n*No Absen : ......................*\n\n*A. PILIHAN GANDA - Pilih jawaban yang paling benar!*\n\n1. Ibu kota Indonesia adalah…\nA. Bandung\nB. Jakarta\nC. Surabaya\nD. Medan\n\n*B. ESSAY - Jawab dengan jelas dan lengkap!*\n\n2. Jelaskan manfaat menjaga kebersihan lingkungan!\n\n*KUNCI JAWABAN PILIHAN GANDA*\n1. B\n\n*KUNCI JAWABAN ESSAY SINGKAT*\n2. Menjaga lingkungan tetap bersih dan sehat.")
-        })
-        status = TextView(this).apply {
-            text = "Offline • Diproses langsung di perangkat"
-            textSize = 12f
-            setTextColor(Color.GRAY)
-            setPadding(2, 8, 2, 0)
-        }
-        root.addView(status)
-        setContentView(root)
-    }
-
-    private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
-        text = label
-        isAllCaps = false
-        setOnClickListener { action() }
-    }
-
-    private fun chooseFile(mime: String, name: String, requestCode: Int) {
-        if (editor.text.toString().isBlank()) {
-            status.text = "Masukkan teks terlebih dahulu."
-            return
-        }
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = mime
-            putExtra(Intent.EXTRA_TITLE, name)
-        }
-        startActivityForResult(intent, requestCode)
-    }
-
-    @Deprecated("Uses the native Android document picker for a dependency-free build")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK || data?.data == null) return
-        runCatching {
-            contentResolver.openOutputStream(data.data!!)?.use { output ->
-                when (requestCode) {
-                    100 -> output.write(buildPdf(studentText(editor.text.toString())))
-                    102 -> output.write(buildPdf(answerKeyText(editor.text.toString())))
-                    101 -> {
-                        val bitmap = renderFirstPage(studentText(editor.text.toString()))
-                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
-                        bitmap.recycle()
-                    }
-                }
-            } ?: error("Tidak dapat membuka lokasi penyimpanan")
-            status.text = when (requestCode) {
-                100 -> "PDF lembar soal berhasil disimpan."
-                102 -> "PDF kunci jawaban berhasil disimpan terpisah."
-                else -> "PNG halaman pertama berhasil disimpan."
-            }
-        }.onFailure { status.text = "Gagal menyimpan: ${it.message}" }
-    }
-
-    private fun answerKeyStart(source: String): Int {
-        val regex = Regex("(?im)^\\s*\\*?\\s*KUNCI\\s+JAWABAN\\b.*$")
-        return regex.find(source)?.range?.first ?: -1
-    }
-
-    private fun studentText(source: String): String {
-        val split = answerKeyStart(source)
-        return (if (split >= 0) source.substring(0, split) else source).trim()
-    }
-
-    private fun answerKeyText(source: String): String {
-        val split = answerKeyStart(source)
-        return if (split >= 0) source.substring(split).trim() else ""
-    }
-
-    // Converts *text* into bold spans and removes the marker characters.
-    private fun formattedText(source: String): SpannableString {
-        val output = StringBuilder()
-        val boldRanges = mutableListOf<IntRange>()
-        var index = 0
-        while (index < source.length) {
-            if (source[index] == '*') {
-                val close = source.indexOf('*', index + 1)
-                if (close > index + 1) {
-                    val start = output.length
-                    output.append(source.substring(index + 1, close))
-                    boldRanges.add(start until output.length)
-                    index = close + 1
-                    continue
-                }
-            }
-            output.append(source[index])
-            index++
-        }
-        return SpannableString(output.toString()).apply {
-            boldRanges.forEach { range ->
-                setSpan(StyleSpan(Typeface.BOLD), range.first, range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-        }
-    }
-
-    private fun buildPdf(source: String): ByteArray {
-        val document = PdfDocument()
-        val (pageWidth, pageHeight) = paperSizes[paperIndex]
-        val margin = marginPoints[marginIndex]
-        val contentTop = margin + 30
-        val contentBottom = pageHeight - margin - 30
-        val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
-            color = Color.BLACK
-            textSize = if (paperIndex == 2) 10.5f else 11.5f
-        }
-        val headingPaint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
-            color = Color.DKGRAY
-            textSize = 8.5f
-        }
-        val rulePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.LTGRAY
-            strokeWidth = 0.8f
-            style = android.graphics.Paint.Style.STROKE
-        }
-        val footerPaint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
-            color = Color.DKGRAY
-            textSize = 9f
-            textAlign = android.graphics.Paint.Align.CENTER
-        }
-        val content = formattedText(source.ifBlank { "Tidak ada isi dokumen." })
-        val textWidth = pageWidth - margin * 2
-        val layout = StaticLayout.Builder.obtain(content, 0, content.length, paint, textWidth)
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setLineSpacing(3f, 1.08f)
-            .setIncludePad(false)
-            .build()
-
-        var pageNumber = 1
-        var page = document.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
-        var y = contentTop
-
-        fun decoratePage() {
-            val canvas = page.canvas
-            // Subtle page frame, header separator, and footer separator.
-            canvas.drawRect(24f, 24f, pageWidth - 24f, pageHeight - 24f, rulePaint)
-            canvas.drawText("SOALKU", margin.toFloat(), (margin - 12).toFloat(), headingPaint)
-            canvas.drawLine(margin.toFloat(), (margin + 2).toFloat(),
-                (pageWidth - margin).toFloat(), (margin + 2).toFloat(), rulePaint)
-            canvas.drawLine(margin.toFloat(), (pageHeight - margin - 14).toFloat(),
-                (pageWidth - margin).toFloat(), (pageHeight - margin - 14).toFloat(), rulePaint)
-            canvas.drawText("Halaman $pageNumber", pageWidth / 2f,
-                (pageHeight - margin + 5).toFloat(), footerPaint)
-        }
-        decoratePage()
-
-        fun nextPage() {
-            document.finishPage(page)
-            pageNumber++
-            page = document.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
-            y = contentTop
-            decoratePage()
-        }
-
-        // Draw one visual line at a time so a page break never cuts through a line.
-        var line = 0
-        while (line < layout.lineCount) {
-            val lineHeight = maxOf(1, layout.getLineBottom(line) - layout.getLineTop(line))
-            if (y + lineHeight > contentBottom && y > contentTop) nextPage()
-            val lineStart = layout.getLineStart(line)
-            val lineEnd = layout.getLineEnd(line)
-            val lineText = content.subSequence(lineStart, lineEnd)
-            val lineLayout = StaticLayout.Builder.obtain(lineText, 0, lineText.length, paint, textWidth)
-                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                .setIncludePad(false)
-                .setLineSpacing(0f, 1f)
-                .build()
-            page.canvas.save()
-            page.canvas.translate(margin.toFloat(), y.toFloat())
-            lineLayout.draw(page.canvas)
-            page.canvas.restore()
-            y += lineHeight + 2
-            line++
-        }
-
-        document.finishPage(page)
-        val output = java.io.ByteArrayOutputStream()
-        document.writeTo(output)
-        document.close()
-        return output.toByteArray()
-    }
-
-    private fun renderFirstPage(source: String): Bitmap {
-        val bitmap = Bitmap.createBitmap(1240, 1754, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
         canvas.drawColor(Color.WHITE)
-        val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
-            color = Color.BLACK
-            textSize = 30f
+        val margin = marginPoints[marginIndex]
+        val (header, body) = splitDocument(source)
+        val border = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.GRAY; style = Paint.Style.STROKE; strokeWidth = 0.7f }
+        canvas.drawRect(24f, 24f, (w - 24).toFloat(), (h - 24).toFloat(), border)
+        val brand = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.DKGRAY; textSize = 8f }
+        canvas.drawText("SOALKU", margin.toFloat(), (margin - 12).toFloat(), brand)
+        canvas.drawLine(margin.toFloat(), (margin + 2).toFloat(), (w - margin).toFloat(), (margin + 2).toFloat(), border)
+        val hp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
+        var y = margin + 34f
+        header.forEachIndexed { idx, raw ->
+            hp.textSize = if (idx == 0) 14f else 11f
+            canvas.drawText(formattedText(raw).toString(), w / 2f, y, hp)
+            y += if (idx == 0) 23f else 18f
         }
-        val content = formattedText(source)
-        val layout = StaticLayout.Builder.obtain(content, 0, content.length, paint, 1080)
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setLineSpacing(8f, 1f)
-            .build()
+        canvas.drawLine(margin.toFloat(), y + 2, (w - margin).toFloat(), y + 2, border)
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = if (paperIndex == 2) 10f else 11f }
+        val content = formattedText(body)
+        val layout = StaticLayout.Builder.obtain(content, 0, content.length, paint, w - margin * 2)
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(2f, 1.05f).setIncludePad(false).build()
         canvas.save()
-        canvas.translate(80f, 100f)
+        canvas.translate(margin.toFloat(), y + 22f)
+        canvas.clipRect(0f, 0f, (w - margin * 2).toFloat(), (h - margin * 2 - 60).toFloat())
         layout.draw(canvas)
         canvas.restore()
+        val fp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.DKGRAY; textSize = 8f; textAlign = Paint.Align.CENTER }
+        canvas.drawLine(margin.toFloat(), (h - margin - 14).toFloat(), (w - margin).toFloat(), (h - margin - 14).toFloat(), border)
+        canvas.drawText("Halaman 1", w / 2f, (h - margin + 5).toFloat(), fp)
         return bitmap
     }
 }
