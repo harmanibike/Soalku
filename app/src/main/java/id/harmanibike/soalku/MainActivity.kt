@@ -21,6 +21,8 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class MainActivity : Activity() {
     private lateinit var editor: EditText
@@ -80,8 +82,8 @@ class MainActivity : Activity() {
             if (answerKeyText(editor.text.toString()).isBlank()) status.text = "Bagian KUNCI JAWABAN belum ditemukan."
             else chooseFile("application/pdf", "Soalku-Kunci-Jawaban.pdf", 102)
         })
-        root.addView(actionButton("Simpan PNG (halaman pertama soal)") {
-            chooseFile("image/png", "Soalku-Halaman-1.png", 101)
+        root.addView(actionButton("Ekspor semua halaman ke PNG (ZIP)") {
+            chooseFile("application/zip", "Soalku-Semua-Halaman.zip", 103)
         })
         root.addView(actionButton("Contoh teks soal") {
             editor.setText("*UJIAN AKHIR SEMESTER (UAS) GANJIL*\n*Mata Pelajaran : Ilmu Pengetahuan Sosial (IPS)*\n*Kelas : VII / 1*\n*Waktu : 90 Menit*\n\nNama : ..........................\nKelas : ..........................\nNo Absen : ......................\n\n*A. PILIHAN GANDA*\nPilihlah jawaban yang paling tepat.\n\n1. Ibu kota Indonesia adalah…\nA. Bandung\nB. Jakarta\nC. Surabaya\nD. Medan\n\n*KUNCI JAWABAN PILIHAN GANDA*\n1. B")
@@ -129,11 +131,15 @@ class MainActivity : Activity() {
                         bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
                         bitmap.recycle()
                     }
+                    103 -> output.write(buildImagesZip(studentText(editor.text.toString())))
                 }
             } ?: error("Tidak dapat membuka lokasi penyimpanan")
-            status.text = if (requestCode == 102) "PDF kunci jawaban berhasil disimpan terpisah."
-                else if (requestCode == 101) "PNG halaman pertama berhasil disimpan."
-                else "PDF lembar soal berhasil disimpan."
+            status.text = when (requestCode) {
+                102 -> "PDF kunci jawaban berhasil disimpan terpisah."
+                101 -> "PNG halaman pertama berhasil disimpan."
+                103 -> "Semua halaman berhasil diekspor sebagai PNG dalam ZIP."
+                else -> "PDF lembar soal berhasil disimpan."
+            }
         }.onFailure { status.text = "Gagal menyimpan: ${it.message}" }
     }
 
@@ -152,22 +158,43 @@ class MainActivity : Activity() {
         return if (split >= 0) source.substring(split).trim() else ""
     }
 
+
+    private fun normalizeMathSymbols(text: String): String {
+        var value = text
+        value = value.replace("\\^\\{\\\\circ\\}", "°")
+            .replace("\\^\\{2\\}", "²").replace("\\^\\{3\\}", "³")
+            .replace("\\^2", "²").replace("\\^3", "³")
+            .replace("\\\\circ", "°").replace("\\\\times", "×")
+            .replace("\\\\div", "÷").replace("\\\\pm", "±")
+            .replace("\\\\leq", "≤").replace("\\\\geq", "≥")
+            .replace("\\\\neq", "≠").replace("\\\\approx", "≈")
+            .replace("\\\\cdot", "·")
+        value = value.replace(Regex("\\\\\\\\frac\\\\{([^{}]+)\\\\}\\\\{([^{}]+)\\\\}")) { m ->
+            when (m.groupValues[1] + "/" + m.groupValues[2]) {
+                "1/2" -> "½"; "1/4" -> "¼"; "3/4" -> "¾"
+                else -> m.groupValues[1] + "/" + m.groupValues[2]
+            }
+        }
+        return value
+    }
+
     private fun formattedText(source: String): SpannableString {
+        val normalized = normalizeMathSymbols(source)
         val out = StringBuilder()
         val ranges = mutableListOf<IntRange>()
         var i = 0
-        while (i < source.length) {
-            if (source[i] == '*') {
-                val close = source.indexOf('*', i + 1)
+        while (i < normalized.length) {
+            if (normalized[i] == '*') {
+                val close = normalized.indexOf('*', i + 1)
                 if (close > i + 1) {
                     val begin = out.length
-                    out.append(source.substring(i + 1, close))
+                    out.append(normalized.substring(i + 1, close))
                     ranges.add(begin until out.length)
                     i = close + 1
                     continue
                 }
             }
-            out.append(source[i++])
+            out.append(normalized[i++])
         }
         return SpannableString(out.toString()).apply {
             ranges.forEach { setSpan(StyleSpan(Typeface.BOLD), it.first, it.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
@@ -271,6 +298,82 @@ class MainActivity : Activity() {
         doc.writeTo(bytes)
         doc.close()
         return bytes.toByteArray()
+    }
+
+
+    private fun buildImagesZip(source: String): ByteArray {
+        val (w, h) = paperSizes[paperIndex]
+        val margin = marginPoints[marginIndex]
+        val (header, body) = splitDocument(source)
+        val scale = 2f
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = if (paperIndex == 2) 10f else 11f
+        }
+        val width = w - margin * 2
+        val content = formattedText(body)
+        val layout = StaticLayout.Builder.obtain(content, 0, content.length, paint, width)
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(2f, 1.05f).setIncludePad(false).build()
+        val firstStart = margin + 30 + (if (header.isEmpty()) 0 else header.size * 18 + 18)
+        val nextStart = margin + 30
+        val bottom = h - margin - 32
+        val rule = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.GRAY; strokeWidth = 0.7f }
+        val brand = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.DKGRAY; textSize = 8f }
+        val footer = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.DKGRAY; textSize = 8f; textAlign = Paint.Align.CENTER }
+        val heading = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER }
+        val zipBytes = ByteArrayOutputStream()
+        ZipOutputStream(zipBytes).use { zip ->
+            var pageNo = 1
+            lateinit var bitmap: Bitmap
+            lateinit var canvas: Canvas
+            var y = firstStart
+            fun beginPage(first: Boolean) {
+                bitmap = Bitmap.createBitmap((w * scale).toInt(), (h * scale).toInt(), Bitmap.Config.ARGB_8888)
+                canvas = Canvas(bitmap).apply { scale(scale, scale); drawColor(Color.WHITE) }
+                canvas.drawText("SOALKU", margin.toFloat(), (margin - 12).toFloat(), brand)
+                canvas.drawLine(margin.toFloat(), (margin + 2).toFloat(), (w - margin).toFloat(), (margin + 2).toFloat(), rule)
+                if (first && header.isNotEmpty()) {
+                    var hy = margin + 34f
+                    header.forEachIndexed { index, raw ->
+                        heading.textSize = if (index == 0) 14f else 11f
+                        canvas.drawText(formattedText(raw).toString(), w / 2f, hy, heading)
+                        hy += if (index == 0) 23f else 18f
+                    }
+                    canvas.drawLine(margin.toFloat(), hy + 2f, (w - margin).toFloat(), hy + 2f, rule)
+                }
+                canvas.drawLine(margin.toFloat(), (h - margin - 14).toFloat(), (w - margin).toFloat(), (h - margin - 14).toFloat(), rule)
+                canvas.drawText("Halaman $pageNo", w / 2f, (h - margin + 5).toFloat(), footer)
+            }
+            fun savePage() {
+                zip.putNextEntry(ZipEntry("Soalku-" + pageNo.toString().padStart(2, '0') + ".png"))
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, zip)
+                zip.closeEntry()
+                bitmap.recycle()
+            }
+            beginPage(true)
+            for (line in 0 until layout.lineCount) {
+                val lineHeight = maxOf(1, layout.getLineBottom(line) - layout.getLineTop(line))
+                val startLimit = if (pageNo == 1) firstStart else nextStart
+                if (y + lineHeight > bottom && y > startLimit) {
+                    savePage()
+                    pageNo++
+                    y = nextStart
+                    beginPage(false)
+                }
+                val start = layout.getLineStart(line)
+                val end = layout.getLineEnd(line)
+                val part = content.subSequence(start, end)
+                val one = StaticLayout.Builder.obtain(part, 0, part.length, paint, width)
+                    .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).build()
+                canvas.save()
+                canvas.translate(margin.toFloat(), y.toFloat())
+                one.draw(canvas)
+                canvas.restore()
+                y += lineHeight + 2
+            }
+            savePage()
+        }
+        return zipBytes.toByteArray()
     }
 
     private fun renderFirstPage(source: String): Bitmap {
