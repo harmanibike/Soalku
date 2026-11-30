@@ -9,6 +9,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
 import android.os.Bundle
 import android.text.Layout
 import android.text.SpannableString
@@ -20,9 +22,11 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.ScrollView
 import java.io.ByteArrayOutputStream
+import java.io.FileOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -110,46 +114,67 @@ class MainActivity : Activity() {
             status.text = "Masukkan teks soal terlebih dahulu."
             return
         }
-        val (header, body) = splitDocument(source)
-        val preview = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(20, 18, 20, 18)
-            setBackgroundColor(Color.WHITE)
-        }
-        preview.addView(TextView(this).apply {
-            text = "Pratinjau Soalku • ${paperNames[paperIndex]} • Margin ${marginNames[marginIndex]}"
-            textSize = 13f
-            setTextColor(Color.DKGRAY)
-            setPadding(0, 0, 0, 14)
-        })
-        header.forEachIndexed { index, line ->
-            preview.addView(TextView(this).apply {
-                text = formattedText(line)
-                textSize = if (index == 0) 18f else 14f
-                gravity = Gravity.CENTER
-                setTextColor(Color.BLACK)
-                if (index == 0) typeface = Typeface.DEFAULT_BOLD
-                setPadding(0, 2, 0, 2)
-            })
-        }
-        val scroll = ScrollView(this).apply {
-            setBackgroundColor(Color.WHITE)
-            addView(preview.apply {
-                addView(TextView(this@MainActivity).apply {
-                    text = formattedText(body)
-                    textSize = if (paperIndex == 2) 13f else 14f
-                    setTextColor(Color.BLACK)
-                    setLineSpacing(4f, 1f)
-                    setPadding(0, 16, 0, 20)
+
+        val previewFile = java.io.File(cacheDir, "soalku-preview.pdf")
+        val pageBitmaps = mutableListOf<Bitmap>()
+        try {
+            FileOutputStream(previewFile).use { it.write(buildPdf(source)) }
+            ParcelFileDescriptor.open(previewFile, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+                PdfRenderer(descriptor).use { renderer ->
+                    for (pageIndex in 0 until renderer.pageCount) {
+                        renderer.openPage(pageIndex).use { page ->
+                            val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+                            bitmap.eraseColor(Color.WHITE)
+                            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            pageBitmaps.add(bitmap)
+                        }
+                    }
+                }
+            }
+
+            val preview = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(12, 12, 12, 12)
+                setBackgroundColor(Color.rgb(232, 235, 240))
+            }
+            pageBitmaps.forEachIndexed { index, bitmap ->
+                preview.addView(TextView(this).apply {
+                    text = "HALAMAN ${index + 1} DARI ${pageBitmaps.size}"
+                    textSize = 12f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.DKGRAY)
+                    setPadding(4, 12, 4, 8)
                 })
-            })
+                preview.addView(ImageView(this).apply {
+                    setImageBitmap(bitmap)
+                    adjustViewBounds = true
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setBackgroundColor(Color.WHITE)
+                    elevation = 2f
+                }, LinearLayout.LayoutParams(-1, -2).apply {
+                    bottomMargin = 16
+                })
+            }
+            val scroll = ScrollView(this).apply {
+                isFillViewport = true
+                addView(preview)
+            }
+            val dialog = AlertDialog.Builder(this)
+                .setTitle("Pratinjau PDF • ${paperNames[paperIndex]} • Margin ${marginNames[marginIndex]}")
+                .setView(scroll)
+                .setPositiveButton("Kembali ke ekspor", null)
+                .setNeutralButton("Tutup", null)
+                .create()
+            dialog.setOnDismissListener {
+                pageBitmaps.forEach { if (!it.isRecycled) it.recycle() }
+                previewFile.delete()
+            }
+            dialog.show()
+        } catch (error: Exception) {
+            pageBitmaps.forEach { if (!it.isRecycled) it.recycle() }
+            previewFile.delete()
+            status.text = "Pratinjau gagal dibuat: ${error.message}"
         }
-        AlertDialog.Builder(this)
-            .setTitle("Pratinjau sebelum ekspor")
-            .setView(scroll)
-            .setPositiveButton("Kembali ke ekspor", null)
-            .setNeutralButton("Tutup", null)
-            .show()
     }
 
     private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
